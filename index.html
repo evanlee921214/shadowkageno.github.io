@@ -173,8 +173,13 @@
             });
         }
 
-        function callGeminiAPI() {
-            return fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL_NAME}:generateContent?key=${apiKey}`, {
+       function callGeminiAPI() {
+            // 自動判斷金鑰類型並選擇對應的伺服器端點
+            const endpoint = apiKey.startsWith('AQ.')
+                ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${MODEL_NAME}:generateContent?key=${apiKey}`
+                : `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_NAME}:generateContent?key=${apiKey}`;
+
+            return fetch(endpoint, {
                 method: 'POST',
                 headers: {
                     'Content-Type': 'application/json'
@@ -182,14 +187,8 @@
                 body: JSON.stringify({
                     "contents": conversationHistory,
                     "safetySettings": [
-                        {
-                            "category": "HARM_CATEGORY_DANGEROUS_CONTENT",
-                            "threshold": "BLOCK_NONE"
-                        },
-                        {
-                            "category": "HARM_CATEGORY_SEXUALLY_EXPLICIT",
-                            "threshold": "BLOCK_NONE"
-                        }
+                        { "category": "HARM_CATEGORY_DANGEROUS_CONTENT", "threshold": "BLOCK_NONE" },
+                        { "category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "threshold": "BLOCK_NONE" }
                     ],
                     "generationConfig": {
                         "temperature": 1.0,
@@ -198,13 +197,12 @@
                     }
                 })
             })
-            .then(response => {
+            .then(async response => {
+                const data = await response.json();
                 if (!response.ok) {
-                    throw new Error(`HTTP error! status: ${response.status}`);
+                    const errMsg = data.error ? data.error.message : `HTTP 狀態碼 ${response.status}`;
+                    throw new Error(errMsg);
                 }
-                return response.json();
-            })
-            .then(data => {
                 return data.candidates[0].content.parts[0].text;
             });
         }
