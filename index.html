@@ -137,7 +137,11 @@
 
     <script>
         var conversationHistory = [];
-        const MODEL_NAME = 'gemini-3.8-flash';
+        const MODELS = [
+            'gemini-3.8-flash',
+            'gemini-3.8-flash-lite',
+            'gemini-3.8-pro'
+        ];
         var rawKey = prompt("請輸入你的 Gemini API Key:", "");
         var apiKey = rawKey ? rawKey.trim() : "";
 
@@ -157,20 +161,45 @@
                 inputElement.disabled = true;
                 inputElement.placeholder = "劇情生成中，請稍候...";
 
-                callGeminiAPI()
-                    .then(responseText => {
-                        addToConversationHistory('model', responseText);
-                        displayMessage(responseText, 'bot');
-                    })
-                    .catch(error => {
-                        console.error('Error:', error);
-                        displayMessage("發生錯誤：" + error.message, 'bot');
-                    })
-                    .finally(() => {
-                        inputElement.disabled = false;
-                        inputElement.placeholder = "請輸入你的選擇（例如：A 或 B）...";
-                        inputElement.focus();
+                async function callGeminiAPI() {
+            let lastError = null;
+
+            for (const model of MODELS) {
+                const endpoint = apiKey.startsWith('AQ.')
+                    ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${model}:generateContent?key=${apiKey}`
+                    : `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+
+                try {
+                    const response = await fetch(endpoint, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            "contents": conversationHistory,
+                            "generationConfig": {
+                                "temperature": 1.0,
+                                "maxOutputTokens": 2048,
+                                "topP": 0.9
+                            }
+                        })
                     });
+
+                    const data = await response.json();
+
+                    if (response.ok && data.candidates && data.candidates[0]?.content?.parts?.[0]?.text) {
+                        return data.candidates[0].content.parts[0].text;
+                    }
+
+                    // 記錄錯誤並嘗試下一個備用模型
+                    lastError = data.error ? `[${model}] ${data.error.message}` : `[${model}] HTTP ${response.status}`;
+                    console.warn("切換下一個模型，原因：", lastError);
+                } catch (err) {
+                    lastError = `[${model}] ${err.message}`;
+                }
+            }
+
+            // 如果三個模型全部都失敗才報錯
+            throw new Error("所有模型皆無法連線：" + lastError);
+        }
             });
         }
 
