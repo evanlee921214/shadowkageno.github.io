@@ -34,7 +34,7 @@
 
         #gameContainer {
             width: 100%;
-            height: 260px; /* 稍微加高讓對話更好閱讀 */
+            height: 260px;
             background: rgba(0, 0, 0, 0.85);
             padding: 15px;
             display: none;
@@ -49,6 +49,7 @@
             overflow-y: auto;
             margin-bottom: 10px;
             line-height: 1.5;
+            white-space: pre-wrap;
         }
 
         .message {
@@ -136,9 +137,9 @@
 
     <script>
         var conversationHistory = [];
-        // 使用最新的 gemini-2.5-flash 模型
         const MODEL_NAME = 'gemini-2.5-flash';
-        var apiKey = prompt("請輸入你的 Gemini API Key:", "");
+        var rawKey = prompt("請輸入你的 Gemini API Key:", "");
+        var apiKey = rawKey ? rawKey.trim() : "";
 
         if (!apiKey) {
             alert("需要輸入 API Key 才能遊玩此文字冒險遊戲。重新整理頁面可再次輸入。");
@@ -163,7 +164,7 @@
                     })
                     .catch(error => {
                         console.error('Error:', error);
-                        displayMessage("系統錯誤：無法連線至 Gemini API，請檢查 API Key 或網路狀態。", 'bot');
+                        displayMessage("發生錯誤：" + error.message, 'bot');
                     })
                     .finally(() => {
                         inputElement.disabled = false;
@@ -173,8 +174,8 @@
             });
         }
 
-       function callGeminiAPI() {
-            // 自動判斷金鑰類型並選擇對應的伺服器端點
+        function callGeminiAPI() {
+            // 自動判斷 AQ. (Vertex AI) 或 AIza (AI Studio) 端點
             const endpoint = apiKey.startsWith('AQ.')
                 ? `https://aiplatform.googleapis.com/v1/publishers/google/models/${MODEL_NAME}:generateContent?key=${apiKey}`
                 : `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_NAME}:generateContent?key=${apiKey}`;
@@ -186,10 +187,6 @@
                 },
                 body: JSON.stringify({
                     "contents": conversationHistory,
-                    "safetySettings": [
-                        { "category": "HARM_CATEGORY_DANGEROUS_CONTENT", "threshold": "BLOCK_NONE" },
-                        { "category": "HARM_CATEGORY_SEXUALLY_EXPLICIT", "threshold": "BLOCK_NONE" }
-                    ],
                     "generationConfig": {
                         "temperature": 1.0,
                         "maxOutputTokens": 2048,
@@ -200,7 +197,7 @@
             .then(async response => {
                 const data = await response.json();
                 if (!response.ok) {
-                    const errMsg = data.error ? data.error.message : `HTTP 狀態碼 ${response.status}`;
+                    const errMsg = data.error ? `[${data.error.code}] ${data.error.message}` : `HTTP 狀態碼 ${response.status}`;
                     throw new Error(errMsg);
                 }
                 return data.candidates[0].content.parts[0].text;
@@ -228,7 +225,6 @@
                 updateSceneImage(message);
             }
 
-            // 打字機特效
             function typeText(element, text, index) {
                 if (index < text.length) {
                     let char = text[index];
@@ -248,7 +244,7 @@
                     document.getElementById('messages').scrollTop = document.getElementById('messages').scrollHeight;
                     setTimeout(function () {
                         typeText(element, text, index);
-                    }, 30); // 打字速度稍微加快至 30ms，體驗更流暢
+                    }, 25);
                 }
             }
 
@@ -256,7 +252,6 @@
         }
 
         function updateSceneImage(responseText) {
-            // 只要回覆中包含對應的場景名稱就切換背景
             if (responseText.includes("小屋內")) {
                 document.getElementById('backgroundWrapper').style.backgroundImage = "url('./img/cabin.jpg')";
             } else if (responseText.includes("秘密基地")) {
@@ -267,9 +262,7 @@
         }
 
         function formatText(text) {
-            // 將換行符號轉為 <br>
             let formattedText = text.replace(/\n/g, '<br>');
-            // 將 **粗體** 轉換為 <strong>
             formattedText = formattedText.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
             return formattedText;
         }
@@ -345,7 +338,7 @@
 選擇B：落荒而逃
 
 若選擇A：
-席德：I AM ATOMIC。(接著幫我生成一段席德如何使用影之強者的力量大殺特殺，大約五十字)(選擇後直接進入結局)
+席德：I AM ATOMIC。(接著幫我生成一段席德如何使用影之強者的力量大殺特殺，大約五十字)(選擇後進入結局)
 
 若選擇B，把以下文本完整打出來：
 瀧奈：各位觀眾，今天我家席德又輸了！他打贏的機率是零，ZERO！比我跟艾瑪華森結婚機率還低!(選擇後進入結局)
@@ -365,7 +358,7 @@
                 })
                 .catch(error => {
                     console.error('Error:', error);
-                    displayMessage("初始化失敗，請確認你的 API Key 是否正確。", 'bot');
+                    displayMessage("初始化失敗！真實錯誤原因：\n" + error.message, 'bot');
                 })
                 .finally(() => {
                     inputElement.disabled = false;
